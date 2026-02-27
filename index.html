@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>秒薪计时器 - 实时薪资计算</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+  <!-- 配置Tailwind自定义主题 -->
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            // 基础配色
+            primary: '#6366F1', 
+            secondary: '#EC4899', 
+            accent: '#8B5CF6',    
+            // 主题配色
+            sunny: {
+              main: '#FBBF24',
+              light: '#FDE68A',
+              dark: '#D97706',
+              bg: '#FFFBEB',
+            },
+            cloudy: {
+              main: '#3B82F6',
+              light: '#93C5FD',
+              dark: '#1D4ED8',
+              bg: '#EFF6FF',
+            },
+            gloomy: {
+              main: '#6B7280',
+              light: '#D1D5DB',
+              dark: '#1F2937',
+              bg: '#F3F4F6',
+            },
+          },
+          fontFamily: {
+            sans: ['Inter', 'SF Pro Display', 'system-ui', 'sans-serif'],
+          },
+          animation: {
+            'pulse-fast': 'pulse 1s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+            'bounce-slow': 'bounce 2s infinite',
+            'spin-slow': 'spin 8s linear infinite',
+            'float': 'float 3s ease-in-out infinite',
+            'sun-ray': 'sunRay 8s linear infinite',
+            'text-fade': 'textFade 0.5s ease-in-out',
+          },
+          keyframes: {
+            float: {
+              '0%, 100%': { transform: 'translateY(0)' },
+              '50%': { transform: 'translateY(-10px)' },
+            },
+            sunRay: {
+              '0%': { transform: 'rotate(0deg)' },
+              '100%': { transform: 'rotate(360deg)' },
+            },
+            textFade: {
+              '0%': { opacity: '0', transform: 'translateY(10px)' },
+              '100%': { opacity: '1', transform: 'translateY(0)' }
+            }
+          }
+        },
+      }
+    }
+  </script>
+  <style type="text/tailwindcss">
+    @layer utilities {
+      .content-auto {
+        content-visibility: auto;
+      }
+      .card-shadow {
+        box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+      }
+      .btn-hover {
+        @apply transition-all duration-300 hover:shadow-lg hover:-translate-y-1 active:translate-y-0;
+      }
+      .input-focus {
+        @apply focus:ring-2 focus:outline-none;
+      }
+      .glass-effect {
+        @apply backdrop-blur-md border border-white/50 bg-white/80;
+      }
+      .gradient-text {
+        @apply bg-clip-text text-transparent bg-gradient-to-r;
+      }
+      .sun-ray {
+        position: absolute;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(255,255,255,0.8) 0%, rgba(255,255,255,0) 70%);
+      }
+      .mood-card {
+        @apply absolute bottom-4 left-1/2 transform -translate-x-1/2 max-w-xs p-4 rounded-xl glass-effect shadow-lg z-20;
+        animation: textFade 0.5s ease-in-out;
+      }
+    }
+
+    /* 数字跳动效果 */
+    .time-digit {
+      display: inline-block;
+      transition: all 0.2s ease;
+      transform-origin: center;
+    }
+    
+    .time-digit.change {
+      animation: digitPop 0.3s ease-in-out;
+    }
+    
+    @keyframes digitPop {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.3); text-shadow: 0 0 10px rgba(0, 0, 0, 0.2); }
+      100% { transform: scale(1); }
+    }
+
+    /* 自定义滚动条 */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(0, 0, 0, 0.05);
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb {
+      border-radius: 4px;
+    }
+
+    /* 主题适配滚动条 - 使用CSS变量动态控制 */
+    body.sunny ::-webkit-scrollbar-thumb {
+      background: linear-gradient(180deg, #FBBF24, #D97706);
+    }
+    body.cloudy ::-webkit-scrollbar-thumb {
+      background: linear-gradient(180deg, #3B82F6, #1D4ED8);
+    }
+    body.gloomy ::-webkit-scrollbar-thumb {
+      background: linear-gradient(180deg, #6B7280, #1F2937);
+    }
+
+    /* 基础样式 */
+    body {
+      min-height: 100vh;
+      transition: all 0.5s ease;
+      overflow-x: hidden;
+    }
+
+    /* 主题样式 */
+    body.sunny {
+      background-color: #FFFBEB;
+      background-image: radial-gradient(#FBBF24 0.5px, transparent 0.5px);
+      background-size: 20px 20px;
+    }
+    body.cloudy {
+      background-color: #EFF6FF;
+      background-image: radial-gradient(#3B82F6 0.5px, transparent 0.5px);
+      background-size: 20px 20px;
+    }
+    body.gloomy {
+      background-color: #F3F4F6;
+      background-image: radial-gradient(#6B7280 0.5px, transparent 0.5px);
+      background-size: 20px 20px;
+    }
+
+    /* 自适应容器 */
+    .app-container {
+      min-height: 100vh;
+      padding: 20px 0;
+      overflow-y: auto;
+    }
+
+    /* 主题特定样式类 - 静态定义供JS切换 */
+    .theme-sunny-border {
+      background: linear-gradient(to right, #FBBF24, #D97706);
+    }
+    .theme-cloudy-border {
+      background: linear-gradient(to right, #3B82F6, #1D4ED8);
+    }
+    .theme-gloomy-border {
+      background: linear-gradient(to right, #6B7280, #1F2937);
+    }
+
+    .theme-sunny-text {
+      background: linear-gradient(to right, #FBBF24, #D97706);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .theme-cloudy-text {
+      background: linear-gradient(to right, #3B82F6, #1D4ED8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .theme-gloomy-text {
+      background: linear-gradient(to right, #6B7280, #1F2937);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .theme-sunny-bg {
+      background: linear-gradient(to right, #FBBF24, #D97706);
+    }
+    .theme-cloudy-bg {
+      background: linear-gradient(to right, #3B82F6, #1D4ED8);
+    }
+    .theme-gloomy-bg {
+      background: linear-gradient(to right, #6B7280, #1F2937);
+    }
+
+    .theme-sunny-light-bg {
+      background: linear-gradient(to right, rgba(251, 191, 36, 0.2), rgba(217, 119, 6, 0.2));
+    }
+    .theme-cloudy-light-bg {
+      background: linear-gradient(to right, rgba(59, 130, 246, 0.2), rgba(29, 78, 216, 0.2));
+    }
+    .theme-gloomy-light-bg {
+      background: linear-gradient(to right, rgba(107, 114, 128, 0.2), rgba(31, 41, 55, 0.2));
+    }
+  </style>
+</head>
+<body class="cloudy font-sans">
+  <!-- 主题装饰元素 -->
+  <div id="theme-decoration" class="absolute top-0 left-0 w-full h-full overflow-hidden pointer-events-none z-0"></div>
+
+  <!-- 主容器 - 自适应滚动 -->
+  <div class="app-container w-full flex flex-col items-center px-4">
+    <!-- 主题切换按钮 -->
+    <div class="w-full max-w-md mb-6 flex justify-end gap-2">
+      <button id="sunny-mode" class="px-4 py-2 rounded-full bg-sunny-main text-white btn-hover flex items-center">
+        <i class="fa fa-sun-o mr-2"></i> 愉悦
+      </button>
+      <button id="cloudy-mode" class="px-4 py-2 rounded-full bg-cloudy-main text-white btn-hover flex items-center">
+        <i class="fa fa-cloud mr-2"></i> 多云
+      </button>
+      <button id="gloomy-mode" class="px-4 py-2 rounded-full bg-gloomy-main text-white btn-hover flex items-center">
+        <i class="fa fa-moon-o mr-2"></i> 阴郁
+      </button>
+    </div>
+
+    <!-- 主卡片 -->
+    <div class="w-full max-w-md glass-effect rounded-3xl p-6 md:p-8 card-shadow relative overflow-hidden z-10 mb-8">
+      <!-- 顶部装饰线 -->
+      <div id="theme-border" class="absolute top-0 left-0 w-full h-1 theme-cloudy-border"></div>
+
+      <div class="text-center mb-8 relative z-10">
+        <h1 id="main-title" class="text-[clamp(1.8rem,5vw,2.5rem)] font-bold theme-cloudy-text flex items-center justify-center">
+          <i class="fa fa-clock-o mr-3 animate-bounce-slow"></i>秒薪计时器
+        </h1>
+        <p class="text-gray-600 mt-2 text-sm">实时计算你的每一秒薪资收益</p>
+      </div>
+
+      <!-- 心情文案卡片 -->
+      <div id="mood-card" class="mood-card hidden">
+        <p id="mood-text" class="text-center font-medium text-gray-800"></p>
+      </div>
+
+      <!-- 薪资类型切换 -->
+      <div class="mb-6 flex rounded-xl overflow-hidden shadow-md">
+        <button id="daily-tab" class="flex-1 py-3 text-center font-medium theme-cloudy-bg text-white btn-hover transition-all">
+          <i class="fa fa-calendar-o mr-1"></i> 日薪
+        </button>
+        <button id="monthly-tab" class="flex-1 py-3 text-center font-medium bg-gray-100 text-gray-700 hover:bg-gray-200 btn-hover transition-all">
+          <i class="fa fa-calendar mr-1"></i> 月薪
+        </button>
+      </div>
+
+      <!-- 薪资输入区域 -->
+      <div class="mb-6 relative">
+        <div id="salary-bg" class="absolute inset-0 rounded-xl -z-10 theme-cloudy-light-bg"></div>
+        <label id="salary-label" for="salary-input" class="block text-sm font-medium text-gray-700 mb-2">
+          你的日薪（元）
+        </label>
+        <div class="flex gap-3">
+          <input 
+            type="number" 
+            id="salary-input" 
+            placeholder="请输入日薪（如：300）" 
+            min="0" 
+            step="0.01"
+            class="flex-1 px-4 py-3 rounded-xl border border-gray-200 input-focus bg-white/90 text-gray-800 placeholder:text-gray-400"
+          >
+          <button 
+            id="calc-second-salary" 
+            class="px-6 py-3 text-white rounded-xl font-medium btn-hover shadow-md flex items-center justify-center theme-cloudy-bg"
+          >
+            <i class="fa fa-calculator mr-1"></i> 确认
+          </button>
+        </div>
+      </div>
+
+      <!-- 工作时间设定区域 -->
+      <div class="mb-6 grid grid-cols-2 gap-4">
+        <div class="relative">
+          <div id="work-start-bg" class="absolute inset-0 rounded-xl -z-10 theme-cloudy-light-bg"></div>
+          <label for="work-start-time" class="block text-sm font-medium text-gray-700 mb-2">
+            <i class="fa fa-sign-in mr-1"></i> 上班时间
+          </label>
+          <input 
+            type="time" 
+            id="work-start-time" 
+            value="09:00"
+            class="w-full px-4 py-3 rounded-xl border border-gray-200 input-focus bg-white/90 text-gray-800"
+          >
+        </div>
+        <div class="relative">
+          <div id="work-end-bg" class="absolute inset-0 rounded-xl -z-10 theme-cloudy-light-bg"></div>
+          <label for="work-end-time" class="block text-sm font-medium text-gray-700 mb-2">
+            <i class="fa fa-sign-out mr-1"></i> 下班时间
+          </label>
+          <input 
+            type="time" 
+            id="work-end-time" 
+            value="18:00"
+            class="w-full px-4 py-3 rounded-xl border border-gray-200 input-focus bg-white/90 text-gray-800"
+          >
+        </div>
+      </div>
+
+      <!-- 午休时间设定 -->
+      <div class="mb-6 grid grid-cols-2 gap-4">
+        <div class="relative">
+          <div id="lunch-start-bg" class="absolute inset-0 rounded-xl -z-10 theme-cloudy-light-bg"></div>
+          <label for="lunch-start-time" class="block text-sm font-medium text-gray-700 mb-2">
+            <i class="fa fa-cutlery mr-1"></i> 午休开始
+          </label>
+          <input 
+            type="time" 
+            id="lunch-start-time" 
+            value="12:00"
+            class="w-full px-4 py-3 rounded-xl border border-gray-200 input-focus bg-white/90 text-gray-800"
+          >
+        </div>
+        <div class="relative">
+          <div id="lunch-end-bg" class="absolute inset-0 rounded-xl -z-10 theme-cloudy-light-bg"></div>
+          <label for="lunch-end-time" class="block text-sm font-medium text-gray-700 mb-2">
+            <i class="fa fa-coffee mr-1"></i> 午休结束
+          </label>
+          <input 
+            type="time" 
+            id="lunch-end-time" 
+            value="13:00"
+            class="w-full px-4 py-3 rounded-xl border border-gray-200 input-focus bg-white/90 text-gray-800"
+          >
+        </div>
+      </div>
+
+      <!-- 秒薪信息展示 -->
+      <div id="salary-info" class="mb-8 p-5 bg-white/70 rounded-2xl hidden border border-gray-200 backdrop-blur-sm">
+        <div class="flex justify-between items-center py-2 border-b border-gray-200">
+          <span class="text-gray-600">薪资类型</span>
+          <span id="salary-type" class="text-gray-800 font-bold">日薪</span>
+        </div>
+        <div class="flex justify-between items-center py-2 border-b border-gray-200">
+          <span class="text-gray-600">设定工作时长</span>
+          <span id="work-duration" class="text-gray-800 font-bold">8小时0分钟</span>
+        </div>
+        <div class="flex justify-between items-center py-2 border-b border-gray-200">
+          <span class="text-gray-600">午休时长</span>
+          <span id="lunch-display" class="text-gray-800 font-bold">60分钟</span>
+        </div>
+        <div class="flex justify-between items-center py-2">
+          <span class="text-gray-600">有效工作时长</span>
+          <span id="effective-duration" class="text-gray-800 font-bold">7小时0分钟</span>
+        </div>
+        <div id="second-salary-bg" class="flex justify-between items-center py-3 mt-3 rounded-lg px-3 theme-cloudy-light-bg">
+          <span class="text-gray-700 font-medium">秒薪</span>
+          <span id="second-salary" class="text-2xl font-bold theme-cloudy-text">0.000000 元/秒</span>
+        </div>
+      </div>
+
+      <!-- 计时控制按钮 -->
+      <div class="flex gap-4 mb-8">
+        <button 
+          id="start-work" 
+          class="flex-1 px-6 py-3 text-white rounded-xl font-medium btn-hover shadow-md flex items-center justify-center theme-cloudy-bg disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:shadow-none"
+          disabled
+        >
+          <i class="fa fa-play-circle mr-2 text-xl"></i> 开始上班
+        </button>
+        <button 
+          id="end-work" 
+          class="flex-1 px-6 py-3 bg-gradient-to-r from-gray-400 to-gray-600 text-white rounded-xl font-medium btn-hover disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:shadow-none flex items-center justify-center"
+          disabled
+        >
+          <i class="fa fa-stop-circle mr-2 text-xl"></i> 结束上班
+        </button>
+      </div>
+
+      <!-- 实时数据展示 -->
+      <div id="timer-display" class="mb-6 p-6 bg-white/70 rounded-2xl text-center hidden border border-gray-200 backdrop-blur-sm">
+        <div class="text-sm text-gray-600 mb-3">已工作时长</div>
+        <div id="work-time" class="text-[clamp(2rem,8vw,3rem)] font-bold mb-6 text-gray-800 tracking-wider">
+          <span class="time-digit">00</span>:<span class="time-digit">00</span>:<span class="time-digit">00</span>
+        </div>
+        
+        <div class="w-full h-2 bg-gray-200 rounded-full mb-6 overflow-hidden">
+          <div id="progress-bar" class="h-full w-0 transition-all duration-300 theme-cloudy-bg"></div>
+        </div>
+
+        <div class="text-sm text-gray-600 mb-3">当前已赚薪资</div>
+        <div id="current-earnings" class="text-[clamp(2.5rem,10vw,4rem)] font-bold theme-cloudy-text">
+          0.00 元
+        </div>
+      </div>
+
+      <!-- 结算结果展示 -->
+      <div id="result-modal" class="mb-6 p-6 rounded-2xl text-center hidden border backdrop-blur-sm theme-cloudy-light-bg border-opacity-30" style="border-color: rgba(59, 130, 246, 0.3);">
+        <div id="result-title" class="text-xl font-bold mb-3 theme-cloudy-text flex items-center justify-center">
+          <i class="fa fa-trophy mr-2 animate-bounce-slow"></i>上班结束 ✨
+        </div>
+        <p class="text-gray-700 mb-5">你今天的工作收益如下</p>
+        <div class="flex justify-between items-center py-3 border-b border-gray-200">
+          <span class="text-gray-700">总工作时长</span>
+          <span id="total-time" class="font-medium text-gray-800 text-lg">00:00:00</span>
+        </div>
+        <div class="flex justify-between items-center py-3 border-b border-gray-200">
+          <span class="text-gray-700">有效工作时长</span>
+          <span id="effective-total-time" class="font-medium text-gray-800 text-lg">00:00:00</span>
+        </div>
+        <div class="flex justify-between items-center py-4 mt-2">
+          <span class="text-xl text-gray-800">总收益</span>
+          <span id="total-earnings" class="text-3xl font-bold theme-cloudy-text">0.00 元</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 页脚 -->
+    <div class="mt-4 text-sm text-gray-500 text-center z-10 mb-6">
+      © 2025 秒薪计时器 | 自定义工作时长薪资计算
+    </div>
+  </div>
+
+  <script>
+    // 获取DOM元素
+    const dailyTab = document.getElementById('daily-tab');
+    const monthlyTab = document.getElementById('monthly-tab');
+    const salaryLabel = document.getElementById('salary-label');
+    const salaryInput = document.getElementById('salary-input');
+    const calcSecondSalaryBtn = document.getElementById('calc-second-salary');
+    const salaryInfo = document.getElementById('salary-info');
+    const salaryTypeText = document.getElementById('salary-type');
+    const workDurationText = document.getElementById('work-duration');
+    const lunchDisplay = document.getElementById('lunch-display');
+    const effectiveDurationText = document.getElementById('effective-duration');
+    const secondSalaryText = document.getElementById('second-salary');
+    const workStartTimeInput = document.getElementById('work-start-time');
+    const workEndTimeInput = document.getElementById('work-end-time');
+    const lunchStartTimeInput = document.getElementById('lunch-start-time');
+    const lunchEndTimeInput = document.getElementById('lunch-end-time');
+    const startWorkBtn = document.getElementById('start-work');
+    const endWorkBtn = document.getElementById('end-work');
+    const timerDisplay = document.getElementById('timer-display');
+    const progressBar = document.getElementById('progress-bar');
+    const workTimeText = document.getElementById('work-time');
+    const currentEarningsText = document.getElementById('current-earnings');
+    const resultModal = document.getElementById('result-modal');
+    const totalTimeText = document.getElementById('total-time');
+    const effectiveTotalTimeText = document.getElementById('effective-total-time');
+    const totalEarningsText = document.getElementById('total-earnings');
+    
+    // 主题相关元素
+    const body = document.body;
+    const sunnyModeBtn = document.getElementById('sunny-mode');
+    const cloudyModeBtn = document.getElementById('cloudy-mode');
+    const gloomyModeBtn = document.getElementById('gloomy-mode');
+    const themeBorder = document.getElementById('theme-border');
+    const mainTitle = document.getElementById('main-title');
+    const themeDecoration = document.getElementById('theme-decoration');
+    const moodCard = document.getElementById('mood-card');
+    const moodText = document.getElementById('mood-text');
+
+    // 需要切换主题的元素列表
+    const themeElements = {
+      border: document.getElementById('theme-border'),
+      title: document.getElementById('main-title'),
+      secondSalary: document.getElementById('second-salary'),
+      currentEarnings: document.getElementById('current-earnings'),
+      totalEarnings: document.getElementById('total-earnings'),
+      progressBar: document.getElementById('progress-bar'),
+      dailyTab: document.getElementById('daily-tab'),
+      calcBtn: document.getElementById('calc-second-salary'),
+      startBtn: document.getElementById('start-work'),
+      salaryBg: document.getElementById('salary-bg'),
+      workStartBg: document.getElementById('work-start-bg'),
+      workEndBg: document.getElementById('work-end-bg'),
+      lunchStartBg: document.getElementById('lunch-start-bg'),
+      lunchEndBg: document.getElementById('lunch-end-bg'),
+      secondSalaryBg: document.getElementById('second-salary-bg'),
+      resultModal: document.getElementById('result-modal'),
+      resultTitle: document.getElementById('result-title')
+    };
+
+    // 励志文案库
+    const moodTexts = {
+      sunny: [
+        "☀️ 阳光正好，努力搞钱！",
+        "✨ 元气满满，搞钱不手软！",
+        "💪 今天的努力，明天的财富！",
+        "🔥 热血奋斗，薪资翻倍！",
+        "🌟 阳光总在努力后，工资涨在坚持中！"
+      ],
+      cloudy: [
+        "☁️ 多云也挡不住搞钱的脚步！",
+        "🚀 稳步前进，薪资稳涨！",
+        "🎯 目标明确，搞钱不停！",
+        "🌤️ 拨开云雾，财富自来！",
+        "⚡ 平凡的日子，不凡的收入！"
+      ],
+      gloomy: [
+        "🌧️ 阴天也要努力，钱包才会放晴！",
+        "🔨 越努力越幸运，越奋斗越富有！",
+        "💡 熬过低谷，就是高薪！",
+        "🌱 厚积薄发，薪资暴涨！",
+        "🌟 黑暗过后，皆是坦途！"
+      ]
+    };
+
+    // 全局变量
+    let salaryType = 'daily';
+    let secondSalary = 0;
+    let timerInterval = null;
+    let totalSeconds = 0;
+    let effectiveTotalSeconds = 0;
+    let workHours = 8;
+    let lunchMinutes = 60;
+    let effectiveWorkHours = 7;
+    let workStartTime = null;
+    let workEndTime = null;
+    let lunchStartTime = null;
+    let lunchEndTime = null;
+    let lastDisplayedTime = '';
+    let currentTheme = 'cloudy';
+
+    // 主题样式映射表 - 使用静态类名
+    const themeClasses = {
+      sunny: {
+        border: 'theme-sunny-border',
+        text: 'theme-sunny-text',
+        bg: 'theme-sunny-bg',
+        lightBg: 'theme-sunny-light-bg',
+        borderColor: 'rgba(251, 191, 36, 0.3)'
+      },
+      cloudy: {
+        border: 'theme-cloudy-border',
+        text: 'theme-cloudy-text',
+        bg: 'theme-cloudy-bg',
+        lightBg: 'theme-cloudy-light-bg',
+        borderColor: 'rgba(59, 130, 246, 0.3)'
+      },
+      gloomy: {
+        border: 'theme-gloomy-border',
+        text: 'theme-gloomy-text',
+        bg: 'theme-gloomy-bg',
+        lightBg: 'theme-gloomy-light-bg',
+        borderColor: 'rgba(107, 114, 128, 0.3)'
+      }
+    };
+
+    // 1. 主题切换功能
+    function switchTheme(theme) {
+      // 移除所有主题类
+      body.classList.remove('sunny', 'cloudy', 'gloomy');
+      // 添加新主题类
+      body.classList.add(theme);
+      currentTheme = theme;
+      
+      const classes = themeClasses[theme];
+      
+      // 更新所有主题相关元素的样式
+      themeElements.border.className = `absolute top-0 left-0 w-full h-1 ${classes.border}`;
+      themeElements.title.className = `text-[clamp(1.8rem,5vw,2.5rem)] font-bold ${classes.text} flex items-center justify-center`;
+      themeElements.secondSalary.className = `text-2xl font-bold ${classes.text}`;
+      themeElements.currentEarnings.className = `text-[clamp(2.5rem,10vw,4rem)] font-bold ${classes.text}`;
+      themeElements.totalEarnings.className = `text-3xl font-bold ${classes.text}`;
+      themeElements.progressBar.className = `h-full w-0 transition-all duration-300 ${classes.bg}`;
+      themeElements.resultTitle.className = `text-xl font-bold mb-3 ${classes.text} flex items-center justify-center`;
+      
+      // 更新按钮样式
+      themeElements.dailyTab.className = `flex-1 py-3 text-center font-medium ${classes.bg} text-white btn-hover transition-all`;
+      themeElements.calcBtn.className = `px-6 py-3 text-white rounded-xl font-medium btn-hover shadow-md flex items-center justify-center ${classes.bg}`;
+      
+      // 更新背景元素
+      themeElements.salaryBg.className = `absolute inset-0 rounded-xl -z-10 ${classes.lightBg}`;
+      themeElements.workStartBg.className = `absolute inset-0 rounded-xl -z-10 ${classes.lightBg}`;
+      themeElements.workEndBg.className = `absolute inset-0 rounded-xl -z-10 ${classes.lightBg}`;
+      themeElements.lunchStartBg.className = `absolute inset-0 rounded-xl -z-10 ${classes.lightBg}`;
+      themeElements.lunchEndBg.className = `absolute inset-0 rounded-xl -z-10 ${classes.lightBg}`;
+      themeElements.secondSalaryBg.className = `flex justify-between items-center py-3 mt-3 rounded-lg px-3 ${classes.lightBg}`;
+      themeElements.resultModal.className = `mb-6 p-6 rounded-2xl text-center hidden border backdrop-blur-sm ${classes.lightBg}`;
+      themeElements.resultModal.style.borderColor = classes.borderColor;
+      
+      // 更新开始按钮（保持禁用状态检查）
+      updateStartButtonStyle();
+      
+      // 更新主题装饰
+      updateThemeDecoration(theme);
+      
+      // 显示心情文案
+      showMoodText(theme);
+    }
+
+    // 更新开始按钮样式（考虑禁用状态）
+    function updateStartButtonStyle() {
+      const classes = themeClasses[currentTheme];
+      const baseClass = `flex-1 px-6 py-3 text-white rounded-xl font-medium btn-hover shadow-md flex items-center justify-center ${classes.bg}`;
+      if (startWorkBtn.disabled) {
+        startWorkBtn.className = `${baseClass} opacity-50 cursor-not-allowed hover:translate-y-0 hover:shadow-none`;
+      } else {
+        startWorkBtn.className = baseClass;
+      }
+    }
+
+    // 更新主题装饰元素
+    function updateThemeDecoration(theme) {
+      themeDecoration.innerHTML = '';
+      
+      if (theme === 'sunny') {
+        // 阳光主题 - 太阳+光线
+        themeDecoration.innerHTML = `
+          <div class="absolute top-[10%] left-[10%] w-40 h-40 rounded-full bg-sunny-main animate-spin-slow">
+            <div class="absolute inset-4 rounded-full bg-sunny-light"></div>
+          </div>
+          <div class="absolute top-[10%] left-[10%] w-60 h-60 sun-ray opacity-30" style="background: radial-gradient(circle, transparent 40%, #FBBF24 40%, #FBBF24 42%, transparent 42%);"></div>
+          <div class="absolute top-[10%] left-[10%] w-80 h-80 sun-ray opacity-20" style="background: radial-gradient(circle, transparent 45%, #FBBF24 45%, #FBBF24 47%, transparent 47%);"></div>
+          <!-- 漂浮云朵 -->
+          <div class="absolute top-[20%] right-[15%] w-32 h-16 bg-white rounded-full opacity-80 animate-float"></div>
+          <div class="absolute bottom-[30%] left-[20%] w-24 h-12 bg-white rounded-full opacity-80 animate-float" style="animation-delay: 1s;"></div>
+        `;
+      } else if (theme === 'cloudy') {
+        // 多云主题 - 云朵
+        themeDecoration.innerHTML = `
+          <div class="absolute top-[15%] right-[10%] w-40 h-20 bg-white rounded-full opacity-90 animate-float"></div>
+          <div class="absolute bottom-[20%] left-[15%] w-32 h-16 bg-white rounded-full opacity-90 animate-float" style="animation-delay: 0.5s;"></div>
+          <div class="absolute top-[40%] left-[25%] w-24 h-12 bg-white rounded-full opacity-90 animate-float" style="animation-delay: 1.5s;"></div>
+        `;
+      } else if (theme === 'gloomy') {
+        // 阴郁主题 - 雨滴+乌云
+        themeDecoration.innerHTML = `
+          <div class="absolute top-[10%] right-[10%] w-40 h-20 bg-gray-400 rounded-full opacity-70"></div>
+          <div class="absolute top-[5%] left-[20%] w-32 h-16 bg-gray-500 rounded-full opacity-70"></div>
+          <!-- 雨滴 -->
+          ${Array.from({length: 50}).map((_, i) => `
+            <div class="absolute w-0.5 h-4 bg-gray-300" style="
+              top: ${Math.random() * 100}%;
+              left: ${Math.random() * 100}%;
+              animation: rain ${1 + Math.random() * 2}s linear infinite;
+              animation-delay: ${Math.random() * 2}s;
+            "></div>
+          `).join('')}
+        `;
+      }
+    }
+
+    // 显示心情文案
+    function showMoodText(theme) {
+      // 随机选择文案
+      const texts = moodTexts[theme];
+      const randomText = texts[Math.floor(Math.random() * texts.length)];
+      
+      // 更新文案并显示
+      moodText.textContent = randomText;
+      moodCard.classList.remove('hidden');
+      
+      // 3秒后隐藏
+      setTimeout(() => {
+        moodCard.classList.add('hidden');
+      }, 3000);
+    }
+
+    // 主题切换按钮事件
+    sunnyModeBtn.addEventListener('click', () => switchTheme('sunny'));
+    cloudyModeBtn.addEventListener('click', () => switchTheme('cloudy'));
+    gloomyModeBtn.addEventListener('click', () => switchTheme('gloomy'));
+
+    // 2. 薪资类型切换
+    dailyTab.addEventListener('click', () => {
+      salaryType = 'daily';
+      const classes = themeClasses[currentTheme];
+      dailyTab.className = `flex-1 py-3 text-center font-medium ${classes.bg} text-white btn-hover transition-all`;
+      monthlyTab.className = 'flex-1 py-3 text-center font-medium bg-gray-100 text-gray-700 hover:bg-gray-200 btn-hover transition-all';
+      salaryLabel.textContent = '你的日薪（元）';
+      salaryInput.placeholder = '请输入日薪（如：300）';
+      if (!salaryInfo.classList.contains('hidden')) {
+        salaryTypeText.textContent = '日薪';
+      }
+    });
+
+    monthlyTab.addEventListener('click', () => {
+      salaryType = 'monthly';
+      const classes = themeClasses[currentTheme];
+      dailyTab.className = 'flex-1 py-3 text-center font-medium bg-gray-100 text-gray-700 hover:bg-gray-200 btn-hover transition-all';
+      monthlyTab.className = `flex-1 py-3 text-center font-medium ${classes.bg} text-white btn-hover transition-all`;
+      salaryLabel.textContent = '你的月薪（元）';
+      salaryInput.placeholder = '请输入月薪（如：9000）';
+      if (!salaryInfo.classList.contains('hidden')) {
+        salaryTypeText.textContent = '月薪';
+      }
+    });
+
+    // 3. 计算工作时长
+    function calculateWorkDuration() {
+      const workStart = workStartTimeInput.value.split(':');
+      const workEnd = workEndTimeInput.value.split(':');
+      const lunchStart = lunchStartTimeInput.value.split(':');
+      const lunchEnd = lunchEndTimeInput.value.split(':');
+      
+      const workStartMinutes = parseInt(workStart[0]) * 60 + parseInt(workStart[1]);
+      const workEndMinutes = parseInt(workEnd[0]) * 60 + parseInt(workEnd[1]);
+      const lunchStartMinutes = parseInt(lunchStart[0]) * 60 + parseInt(lunchStart[1]);
+      const lunchEndMinutes = parseInt(lunchEnd[0]) * 60 + parseInt(lunchEnd[1]);
+      
+      let totalWorkMinutes = workEndMinutes >= workStartMinutes 
+        ? workEndMinutes - workStartMinutes 
+        : (24 * 60 - workStartMinutes) + workEndMinutes;
+      
+      lunchMinutes = lunchEndMinutes >= lunchStartMinutes 
+        ? lunchEndMinutes - lunchStartMinutes 
+        : (24 * 60 - lunchStartMinutes) + lunchEndMinutes;
+      
+      workHours = totalWorkMinutes / 60;
+      
+      const today = new Date();
+      workStartTime = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 
+                             parseInt(workStart[0]), parseInt(workStart[1])).getTime();
+      workEndTime = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 
+                           parseInt(workEnd[0]), parseInt(workEnd[1])).getTime();
+      
+      if (workEndTime < workStartTime) {
+        workEndTime += 24 * 60 * 60 * 1000;
+      }
+      
+      lunchStartTime = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 
+                               parseInt(lunchStart[0]), parseInt(lunchStart[1])).getTime();
+      lunchEndTime = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 
+                             parseInt(lunchEnd[0]), parseInt(lunchEnd[1])).getTime();
+      
+      if (lunchEndTime < lunchStartTime) {
+        lunchEndTime += 24 * 60 * 60 * 1000;
+      }
+      
+      const effectiveTotalMinutes = totalWorkMinutes - lunchMinutes;
+      effectiveWorkHours = effectiveTotalMinutes / 60;
+      
+      return {
+        total: `${Math.floor(totalWorkMinutes / 60)}小时${totalWorkMinutes % 60}分钟`,
+        lunch: `${lunchMinutes}分钟`,
+        effective: `${Math.floor(effectiveTotalMinutes / 60)}小时${effectiveTotalMinutes % 60}分钟`
+      };
+    }
+
+    // 监听时间变化
+    workStartTimeInput.addEventListener('change', updateWorkDuration);
+    workEndTimeInput.addEventListener('change', updateWorkDuration);
+    lunchStartTimeInput.addEventListener('change', updateWorkDuration);
+    lunchEndTimeInput.addEventListener('change', updateWorkDuration);
+
+    function updateWorkDuration() {
+      const durations = calculateWorkDuration();
+      
+      if (!salaryInfo.classList.contains('hidden')) {
+        workDurationText.textContent = durations.total;
+        lunchDisplay.textContent = durations.lunch;
+        effectiveDurationText.textContent = durations.effective;
+        calculateSecondSalary(parseFloat(salaryInput.value));
+      }
+    }
+
+    // 4. 计算秒薪核心函数
+    function calculateSecondSalary(salary) {
+      let dailySalary = 0;
+      
+      if (salaryType === 'daily') {
+        dailySalary = salary;
+      } else {
+        dailySalary = salary / 21.75;
+      }
+      
+      secondSalary = dailySalary / effectiveWorkHours / 60 / 60;
+      
+      secondSalaryText.textContent = `${secondSalary.toFixed(6)} 元/秒`;
+      const durations = calculateWorkDuration();
+      workDurationText.textContent = durations.total;
+      lunchDisplay.textContent = durations.lunch;
+      effectiveDurationText.textContent = durations.effective;
+      salaryTypeText.textContent = salaryType === 'daily' ? '日薪' : '月薪';
+    }
+
+    // 5. 确认薪资计算
+    calcSecondSalaryBtn.addEventListener('click', () => {
+      const salary = parseFloat(salaryInput.value);
+      
+      if (isNaN(salary) || salary <= 0) {
+        const tip = salaryType === 'daily' ? '日薪' : '月薪';
+        alert(`请输入有效的${tip}金额（大于0的数字）`);
+        salaryInput.focus();
+        return;
+      }
+      
+      calculateSecondSalary(salary);
+      salaryInfo.classList.remove('hidden');
+      startWorkBtn.disabled = false;
+      updateStartButtonStyle();
+      resultModal.classList.add('hidden');
+      
+      // 切换主题时显示鼓励文案
+      showMoodText(currentTheme);
+    });
+
+    // 6. 开始上班
+    startWorkBtn.addEventListener('click', () => {
+      if (secondSalary <= 0) return;
+      
+      startWorkBtn.disabled = true;
+      endWorkBtn.disabled = false;
+      salaryInput.disabled = true;
+      calcSecondSalaryBtn.disabled = true;
+      workStartTimeInput.disabled = true;
+      workEndTimeInput.disabled = true;
+      lunchStartTimeInput.disabled = true;
+      lunchEndTimeInput.disabled = true;
+      dailyTab.disabled = true;
+      monthlyTab.disabled = true;
+      
+      updateStartButtonStyle();
+      
+      calculateWorkDuration();
+      
+      timerDisplay.classList.remove('hidden');
+      resultModal.classList.add('hidden');
+      
+      lastDisplayedTime = '';
+      
+      timerInterval = setInterval(updateTimer, 100);
+      
+      // 开始上班时显示鼓励文案
+      showMoodText(currentTheme);
+    });
+
+    // 7. 结束上班
+    endWorkBtn.addEventListener('click', () => {
+      clearInterval(timerInterval);
+      
+      startWorkBtn.disabled = false;
+      endWorkBtn.disabled = true;
+      salaryInput.disabled = false;
+      calcSecondSalaryBtn.disabled = false;
+      workStartTimeInput.disabled = false;
+      workEndTimeInput.disabled = false;
+      lunchStartTimeInput.disabled = false;
+      lunchEndTimeInput.disabled = false;
+      dailyTab.disabled = false;
+      monthlyTab.disabled = false;
+      
+      updateStartButtonStyle();
+      
+      timerDisplay.classList.add('hidden');
+      resultModal.classList.remove('hidden');
+      
+      totalTimeText.textContent = formatTime(totalSeconds);
+      effectiveTotalTimeText.textContent = formatTime(effectiveTotalSeconds);
+      totalEarningsText.textContent = `${(effectiveTotalSeconds * secondSalary).toFixed(2)} 元`;
+      
+      // 结束上班时显示鼓励文案
+      showMoodText(currentTheme);
+    });
+
+    // 8. 更新计时和实时收益
+    function updateTimer() {
+      const now = Date.now();
+      
+      totalSeconds = Math.max(0, Math.floor((now - workStartTime) / 1000));
+      
+      if (now < lunchStartTime || now >= lunchEndTime) {
+        if (now < lunchStartTime) {
+          effectiveTotalSeconds = totalSeconds;
+        } else {
+          const lunchDurationMs = lunchEndTime - lunchStartTime;
+          effectiveTotalSeconds = Math.max(0, totalSeconds - Math.floor(lunchDurationMs / 1000));
+        }
+      } else {
+        const beforeLunchSeconds = Math.floor((lunchStartTime - workStartTime) / 1000);
+        effectiveTotalSeconds = Math.max(0, beforeLunchSeconds);
+      }
+      
+      const formattedTime = formatTime(effectiveTotalSeconds);
+      updateTimeDisplayWithAnimation(formattedTime);
+      
+      const currentEarnings = effectiveTotalSeconds * secondSalary;
+      currentEarningsText.textContent = `${currentEarnings.toFixed(2)} 元`;
+      
+      const progress = Math.min(100, (effectiveTotalSeconds / (effectiveWorkHours * 3600)) * 100);
+      progressBar.style.width = `${progress}%`;
+    }
+
+    // 9. 时间格式化工具
+    function formatTime(seconds) {
+      const h = Math.floor(seconds / 3600).toString().padStart(2, '0');
+      const m = Math.floor((seconds % 3600) / 60).toString().padStart(2, '0');
+      const s = (seconds % 60).toString().padStart(2, '0');
+      return `${h}:${m}:${s}`;
+    }
+
+    // 10. 更新时间显示并添加数字跳动动画
+    function updateTimeDisplayWithAnimation(timeString) {
+      if (timeString === lastDisplayedTime) return;
+      
+      const [hours, minutes, seconds] = timeString.split(':');
+      
+      let html = '';
+      html += `<span class="time-digit ${lastDisplayedTime && hours[0] !== lastDisplayedTime[0] ? 'change' : ''}">${hours[0]}</span>`;
+      html += `<span class="time-digit ${lastDisplayedTime && hours[1] !== lastDisplayedTime[1] ? 'change' : ''}">${hours[1]}</span>`;
+      html += ':';
+      html += `<span class="time-digit ${lastDisplayedTime && minutes[0] !== lastDisplayedTime[3] ? 'change' : ''}">${minutes[0]}</span>`;
+      html += `<span class="time-digit ${lastDisplayedTime && minutes[1] !== lastDisplayedTime[4] ? 'change' : ''}">${minutes[1]}</span>`;
+      html += ':';
+      html += `<span class="time-digit ${lastDisplayedTime && seconds[0] !== lastDisplayedTime[6] ? 'change' : ''}">${seconds[0]}</span>`;
+      html += `<span class="time-digit ${lastDisplayedTime && seconds[1] !== lastDisplayedTime[7] ? 'change' : ''}">${seconds[1]}</span>`;
+      
+      workTimeText.innerHTML = html;
+      lastDisplayedTime = timeString;
+    }
+
+    // 回车触发秒薪计算
+    salaryInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') calcSecondSalaryBtn.click();
+    });
+
+    // 初始化
+    updateWorkDuration();
+    switchTheme('cloudy'); // 默认多云主题
+  </script>
+</body>
+</html>
